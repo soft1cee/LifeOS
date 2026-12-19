@@ -1,13 +1,43 @@
 const menus=[['Dashboard','◫'],['To-do List','☑'],['Calendar','▦'],['Expenses','◈'],['Habits','◎'],['Notes','▤'],['Reminders','◷'],['Statistics','▥']];
 const keys={'To-do List':'tasks',Calendar:'events',Expenses:'expenses',Habits:'habits',Notes:'notes',Reminders:'reminders'};
-const today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+const today=()=>bangkokDate(new Date());
 let lang=localStorage.getItem('lifeos-lang')||'th';
-const dict={'Dashboard':'แดชบอร์ด','To-do List':'รายการงาน','Calendar':'ปฏิทิน','Expenses':'รายรับรายจ่าย','Habits':'นิสัย','Notes':'บันทึก','Reminders':'เตือนความจำ','Statistics':'สถิติ','Today’s tasks':'งานวันนี้','Schedule':'ตารางนัดหมาย','Habit check-in':'เช็กนิสัย','Tasks completed':'งานที่เสร็จแล้ว','Appointments':'นัดหมาย','Habits today':'นิสัยวันนี้','Spent today':'รายจ่ายวันนี้','Your day at a glance':'ภาพรวมวันนี้','Today':'วันนี้','This month':'เดือนนี้','Income':'รายรับ','Expense':'รายจ่าย','Balance':'ยอดคงเหลือ','Habit completion today':'ความสำเร็จของนิสัยวันนี้','No entries yet.':'ยังไม่มีรายการ','Edit':'แก้ไข','＋ Add':'＋ เพิ่ม','Save':'บันทึก','Cancel':'ยกเลิก','Task':'งาน','Appointment':'นัดหมาย','Transaction':'รายการเงิน','Habit':'นิสัย','Note':'บันทึก','Reminder':'เตือนความจำ','Due date':'กำหนดส่ง','Date':'วันที่','Time':'เวลา','Description':'รายละเอียด','Type':'ประเภท','Amount (THB)':'จำนวนเงิน (บาท)','Title':'หัวข้อ','Add ':'เพิ่ม ','Edit ':'แก้ไข ','PERSONAL WORKSPACE':'พื้นที่ส่วนตัว'};
-const t=s=>lang==='th'?(dict[s]||s):s;
-const normalize=o=>Object.assign({tasks:[],events:[],expenses:[],habits:[],notes:[],reminders:[]},o||{});
+
+const normalize=o=>Object.assign({tasks:[],events:[],expenses:[],habits:[],notes:[],reminders:[],goals:[],classes:[]},o||{});
 let data=normalize(),syncQueue=Promise.resolve();
-function save(){if(!session)return;let uid=session.user.id, snapshot=JSON.parse(JSON.stringify(data));syncQueue=syncQueue.then(async()=>{if(session?.user.id!==uid)return;await dbRequest('POST',{user_id:uid,content:snapshot,updated_at:new Date().toISOString()})}).catch(e=>toast(e.message))}
-function switchLanguage(){lang=lang==='th'?'en':'th';localStorage.setItem('lifeos-lang',lang);document.documentElement.lang=lang;authLabels();render();$('#cancel').textContent=t('Cancel');$('.actions .primary').textContent=t('Save')}
+let pendingWrites=0,syncFailed=false,syncConflict=false;
+function syncStatus(){
+ const el=$('#syncStatus');el.hidden=!pendingWrites&&!syncFailed;
+ el.querySelector('span').textContent=t(syncConflict?'Workspace changed on another device':syncFailed?(!session?'Session expired. Please sign in again.':'Sync failed. Retry'):'Saving…');
+ $('#retrySync').textContent=t(!session?'Sign in':'Retry');$('#retrySync').hidden=!syncFailed||syncConflict;
+ $('#exportLocal').hidden=!syncConflict;$('#reloadCloud').hidden=!syncConflict;
+ $('#exportLocal').textContent=t('Export');$('#reloadCloud').textContent=t('Reload cloud');
+}
+function save(){
+ if(!session){syncFailed=true;syncStatus();return Promise.resolve(false)}
+ const uid=session.user.id,snapshot=JSON.parse(JSON.stringify(data));pendingWrites++;syncStatus();
+ const job=syncQueue.then(async()=>{if(session?.user.id!==uid)return false;await dbRequest('POST',{user_id:uid,content:snapshot,updated_at:new Date().toISOString()});return true});
+ syncQueue=job.then(ok=>{syncFailed=!ok;syncConflict=false;return ok},err=>{syncFailed=true;syncConflict=err.message==='Workspace changed on another device';return false}).finally(()=>{pendingWrites--;syncStatus()});
+ return syncQueue;
+}
+$('#retrySync').onclick=async()=>{if(!await refreshSession()){syncStatus();openReauth();return}save()};
+$('#exportLocal').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='lifeos-unsynced.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('#reloadCloud').onclick=async()=>{
+ if(!confirm(t('Discard unsynced local changes and reload cloud data?')))return;
+ try{
+  const result=await dbRequest('GET');workspaceVersion=result[0]?.updated_at||null;data=normalize(result[0]?.content);
+  syncFailed=false;syncConflict=false;applyPreferences();syncStatus();render();
+ }catch(e){toast(e.message)}
+};
+window.addEventListener('beforeunload',e=>{if(pendingWrites||syncFailed){e.preventDefault();e.returnValue=''}});
+function switchLanguage(){
+ const next=lang==='th'?'en':'th';
+ if(session){updatePreferences({language:next});return}
+ lang=next;localStorage.setItem('lifeos-lang',lang);document.documentElement.lang=lang;authLabels();render();
+}
 $('#language').onclick=switchLanguage;$('#authLang').onclick=switchLanguage;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('th-TH',{style:'currency',currency:'THB',maximumFractionDigits:2}).format(n);
@@ -19,40 +49,11 @@ function card(html,cls=''){return '<article class="card enter '+cls+'">'+html+'<
 function heading(title,sub){return '<div class="intro"><div class="eyebrow">'+t('PERSONAL WORKSPACE')+'</div><h1>'+t(title)+'</h1><p>'+sub+'</p></div>'}
 function btn(k,id=''){return '<button class="primary" data-edit="'+k+'" data-id="'+id+'">'+(id?t('Edit'):t('＋ Add'))+'</button>'}
 function head(label,k){return '<div class="sectionhead"><h2>'+t(label)+'</h2>'+(k?btn(k):'')+'</div>'}
-function rows(k,items){return items.length?items.map(x=>{let done=k==='habits'?(x.days||[]).includes(today()):x.done;return '<div class="row '+(done?'done':'')+'">'+(['tasks','habits','reminders'].includes(k)?'<input class="check" type="checkbox" data-toggle="'+k+'" data-id="'+x.id+'" '+(done?'checked':'')+'>':'')+'<div class="text">'+esc(x.title)+'<small>'+esc([x.date,x.time,x.type,k==='expenses'?money(x.amount):'',k==='notes'?x.body:''].filter(Boolean).join(' · '))+'</small></div><button data-edit="'+k+'" data-id="'+x.id+'">'+t('Edit')+'</button><button class="danger" aria-label="Delete" data-delete="'+k+'" data-id="'+x.id+'">×</button></div>'}).join(''):'<div class="empty">'+t('No entries yet.')+'</div>'}
+function rows(k,items){return items.length?items.map(x=>{let done=k==='habits'?(x.days||[]).includes(today()):x.done;return '<div class="row '+(done?'done':'')+'">'+(['tasks','habits','reminders'].includes(k)?'<input class="check" type="checkbox" data-toggle="'+k+'" data-id="'+x.id+'" '+(done?'checked':'')+'>':'')+'<div class="text">'+esc(x.title)+'<small>'+esc([x.date,x.time,x.type?t(x.type):'',k==='expenses'?money(x.amount):'',k==='notes'?x.body:''].filter(Boolean).join(' · '))+'</small></div><button data-edit="'+k+'" data-id="'+x.id+'">'+t('Edit')+'</button><button class="danger" aria-label="'+t('Delete')+'" data-delete="'+k+'" data-id="'+x.id+'">×</button></div>'}).join(''):'<div class="empty">'+t('No entries yet.')+'</div>'}
 function stat(icon,label,val){return card('<span class="symbol">'+icon+'</span><div class="number">'+val+'</div><div class="muted">'+label+'</div>','stat')}
-function render(){
-$('#current').textContent=t(active);
-$('#nav').innerHTML=menus.map(([m,i])=>'<button class="'+(m===active?'active':'')+'" data-menu="'+m+'" '+(m===active?'aria-current="page"':'')+'><span class="ico">'+i+'</span>'+t(m)+'</button>').join('');
-let d=today(), tasks=data.tasks.filter(x=>x.date===d), habits=data.habits.filter(x=>(x.days||[]).includes(d)), expenses=data.expenses.filter(x=>x.date===d), events=data.events.filter(x=>x.date===d).sort((a,b)=>a.time.localeCompare(b.time));
-let html='';
-if(active==='Dashboard'){
-html='<div class="dash-title"><div><div class="eyebrow">'+esc(d)+'</div><h1>'+t('Dashboard')+'</h1><p>'+t('Your day at a glance')+'</p></div></div><div class="dashboard-grid"><div class="dash-side">'+
-card('<div class="diary-art"><span>▤</span></div><div class="diary-caption"><div><h2>'+t('Notes')+'</h2><small>'+data.notes.length+' notes</small></div><button data-menu="Notes">→</button></div>','diary')+
-card('<div class="tile-icon">◷</div><h2>'+data.reminders.filter(x=>!x.done).length+' '+t('Reminders')+'</h2><button data-menu="Reminders">→</button>','request')+
-card('<div class="habit-value">'+(data.habits.length?Math.round(habits.length/data.habits.length*100):0)+'%</div><p>'+t('Habits today')+'</p><div class="mini-bars">'+Array.from({length:7},(_,i)=>{let dt=new Date();dt.setDate(dt.getDate()-6+i);let day=[dt.getFullYear(),String(dt.getMonth()+1).padStart(2,'0'),String(dt.getDate()).padStart(2,'0')].join('-');let n=data.habits.filter(x=>(x.days||[]).includes(day)).length;return '<div><i style="height:'+Math.max(5,data.habits.length?n/data.habits.length*58:5)+'px"></i><small>'+dt.toLocaleDateString(lang==='th'?'th-TH':'en-US',{weekday:'short'})+'</small></div>'}).join('')+'</div>','habit-tile')+
-'</div><div class="dash-center">'+card(head('Today’s tasks','tasks')+'<div class="task-count">'+tasks.filter(x=>x.done).length+' / '+tasks.length+'</div>'+rows('tasks',tasks),'task-tile')+
-card(head('Habit check-in','habits')+rows('habits',data.habits),'habit-list')+
-card(head('Expenses','expenses')+'<div class="number">'+money(sum(expenses,'Expense'))+'</div><p>'+t('Spent today')+'</p><button data-menu="Expenses">'+t('Expenses')+' →</button>','expense-tile')+
-'</div><div class="dash-right">'+card(head('Calendar')+'<div class="week-strip">'+Array.from({length:7},(_,i)=>{let dt=new Date();dt.setDate(dt.getDate()-dt.getDay()+i);let day=[dt.getFullYear(),String(dt.getMonth()+1).padStart(2,'0'),String(dt.getDate()).padStart(2,'0')].join('-');return '<button class="'+(day===d?'chosen':'')+'" data-open-day="'+day+'"><small>'+dt.toLocaleDateString(lang==='th'?'th-TH':'en-US',{weekday:'short'})+'</small>'+dt.getDate()+'</button>'}).join('')+'</div><div class="schedule-label">'+t('Schedule')+'</div>'+rows('events',events)+'<button class="primary" data-edit="events">＋ '+(lang==='th'?'เพิ่มนัดหมาย':'Add appointment')+'</button>','schedule-tile')+'</div></div>';
-}else if(active==='Calendar'){
-let first=new Date(month+'-01T12:00:00'), count=new Date(first.getFullYear(),first.getMonth()+1,0).getDate();
-html=heading('Calendar',(lang==='th'?'ตารางนัดหมายของคุณ':'Your appointments'))+'<div class="pagegrid">'+card('<div class="sectionhead"><button data-month="-1">‹</button><h2>'+first.toLocaleDateString('en-US',{month:'long',year:'numeric'})+'</h2><button data-month="1">›</button></div><div class="calendar">'+['Su','Mo','Tu','We','Th','Fr','Sa'].map(s=>'<small style="text-align:center">'+s+'</small>').join('')+'<span></span>'.repeat(first.getDay())+Array.from({length:count},(_,i)=>{let date=month+'-'+String(i+1).padStart(2,'0');return '<button class="day '+(date===selected?'selected ':'')+(data.events.some(x=>x.date===date)?'marked':'')+'" data-day="'+date+'">'+(i+1)+'</button>'}).join('')+'</div>')+card(head(selected,'events')+rows('events',data.events.filter(x=>x.date===selected).sort((a,b)=>a.time.localeCompare(b.time))))+'</div>';
-}else if(active==='Statistics'){
-let daily=data.expenses.filter(x=>x.date===d), monthly=data.expenses.filter(x=>x.date.startsWith(d.slice(0,7)));
-html=heading('Statistics',(lang==='th'?'สรุปสถิติรายวันและรายเดือน':'Daily and monthly summaries'))+'<div class="grid">'+[ ['Today',daily],['This month',monthly] ].map(([label,arr])=>card(head(label)+'<p>Income</p><div class="number">'+money(sum(arr,'Income'))+'</div><p>Expenses</p><div class="number">'+money(sum(arr,'Expense'))+'</div><p>Balance · '+money(sum(arr,'Income')-sum(arr,'Expense'))+'</p>','wide')).join('')+card(head('Habit completion today')+'<div class="number">'+habits.length+'/'+data.habits.length+'</div><div class="bartrack"><div class="bar" style="width:'+(data.habits.length?habits.length/data.habits.length*100:0)+'%"></div></div>','full')+'</div>';
-}else{
-let k=keys[active];html=heading(active,(lang==='th'?{tasks:'จัดการสิ่งที่ต้องทำ',expenses:'บันทึกรายรับรายจ่าย',habits:'ติดตามนิสัยประจำวัน',notes:'พื้นที่จดบันทึก',reminders:'ติดตามสิ่งสำคัญ'}:{tasks:'Manage your tasks',expenses:'Track income and expenses',habits:'Track daily habits',notes:'Your notes',reminders:'Keep track of important moments'})[k])+'<div class="grid">'+card(head(active,k)+rows(k,data[k]),'full')+'</div>';
-if(k==='expenses')html+='<div class="grid" style="margin-top:15px">'+stat('◈','Income',money(sum(data.expenses,'Income')))+stat('◈','Expenses',money(sum(data.expenses,'Expense')))+'</div>';
-}
-$('#page').innerHTML=html;
-document.querySelectorAll('#page .enter').forEach((el,i)=>el.style.setProperty('--delay',Math.min(i*65,450)+'ms'));
-}
-function openEditor(k,id){let x=data[k].find(x=>x.id===id)||{};editing={k,id};$('#editTitle').textContent=t(id?'Edit ':'Add ')+t(names[k]);$('#fields').innerHTML=fields[k].map(([key,label,type])=>{let v=x[key]??(key==='date'?(active==='Calendar'?selected:today()):key==='time'?'09:00':'');let input=Array.isArray(type)?'<select name="'+key+'">'+type.map(t=>'<option '+(v===t?'selected':'')+'>'+t+'</option>').join('')+'</select>':type==='textarea'?'<textarea name="'+key+'">'+esc(v)+'</textarea>':'<input name="'+key+'" type="'+type+'" value="'+esc(v)+'" '+(type==='number'?'min="0" step="0.01" ':'')+'required>';return '<label>'+t(label)+input+'</label>'}).join('');$('#editor').showModal()}
-$('#editForm').onsubmit=e=>{e.preventDefault();let {k,id}=editing, obj=Object.fromEntries(new FormData(e.target));if(k==='expenses')obj.amount=Number(obj.amount);if(id)Object.assign(data[k].find(x=>x.id===id),obj);else data[k].push({...obj,id:crypto.randomUUID()});save();$('#editor').close();render();toast('Saved')};
-$('#cancel').onclick=()=>$('#editor').close();
-document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;let a=b.dataset;if(a.menu){active=a.menu;render()}if(a.openDay){selected=a.openDay;month=selected.slice(0,7);active='Calendar';render()}if(a.edit)openEditor(a.edit,a.id);if(a.delete&&confirm(lang==='th'?'ลบรายการนี้?':'Delete this entry?')){data[a.delete]=data[a.delete].filter(x=>x.id!==a.id);save();render()}if(a.day){selected=a.day;render()}if(a.month){let dt=new Date(month+'-01T12:00:00');dt.setMonth(dt.getMonth()+Number(a.month));month=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');selected=month+'-01';render()}});
+function render(){renderV2()}
+document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;let a=b.dataset;if(a.menu){active=a.menu;render()}if(a.openDay){selected=a.openDay;month=selected.slice(0,7);active='Calendar';render()}if(a.edit)openEditor(a.edit,a.id);if(a.delete&&confirm(lang==='th'?'ลบรายการนี้?':'Delete this entry?')){data[a.delete]=data[a.delete].filter(x=>x.id!==a.id);save();render()}if(a.day){selected=a.day;month=selected.slice(0,7);render()}if(a.month){let dt=new Date(month+'-01T12:00:00');dt.setMonth(dt.getMonth()+Number(a.month));month=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');selected=month+'-01';render()}});
 document.addEventListener('change',e=>{let a=e.target.dataset;if(!a.toggle)return;let x=data[a.toggle].find(x=>x.id===a.id);if(a.toggle==='habits'){x.days=x.days||[];x.days=e.target.checked?[...new Set([...x.days,today()])]:x.days.filter(d=>d!==today())}else x.done=e.target.checked;save();render()});
 function toast(s){$('#toast').textContent=s;$('#toast').style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').style.display='none',2200)}
-function tick(){ $('#clock').textContent=new Date().toLocaleString(lang==='th'?'th-TH':'en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});let now=Date.now();data.reminders.filter(x=>!x.done&&!x.notified&&new Date(x.date+'T'+x.time).getTime()<=now).forEach(x=>{x.notified=true;save();toast('Reminder: '+x.title)})}
-document.documentElement.lang=lang;$('#cancel').textContent=t('Cancel');$('.actions .primary').textContent=t('Save');render();startAuth();setInterval(tick,15000);
+function tick(){ $('#clock').textContent=new Date().toLocaleString(lang==='th'?'th-TH':'en-GB',{timeZone:ZONE,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});let now=Date.now();data.reminders.filter(x=>!x.done&&!x.notified&&new Date(x.date+'T'+x.time+'+07:00').getTime()<=now).forEach(x=>{x.notified=true;save();toast(t('Reminder')+': '+x.title)})}
+applyTheme(localStorage.getItem('lifeos-theme')||'dark');document.documentElement.lang=lang;$('#cancel').textContent=t('Cancel');$('.actions .primary').textContent=t('Save');render();startAuth();setInterval(tick,15000);
