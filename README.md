@@ -6,7 +6,7 @@ The static site is hosted at https://soft1cee.github.io/LifeOS/.
 
 ## Account setup
 
-Usernames are case-insensitive and contain 3–32 lowercase letters, digits or underscores, starting with a letter. Passwords must be 10–72 UTF-8 bytes.
+Usernames are case-insensitive and contain 3–32 lowercase letters, digits or underscores, starting with a letter. Passwords must be at least 6 characters and at most 72 UTF-8 bytes.
 
 The browser calls the lifeos-register Edge Function for registration. Supabase Auth securely stores password hashes and manages sessions. Internal synthetic email identifiers are generated from usernames. No email delivery or confirmation is required.
 
