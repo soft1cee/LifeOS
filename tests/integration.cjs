@@ -7,6 +7,24 @@ const {JSDOM}=require('jsdom');
 const {randomUUID}=require('node:crypto');
 const root=path.resolve(__dirname,'..');
 const flush=()=>new Promise(r=>setImmediate(r));
+test('global search opens records and focus sessions persist',async()=>{
+  const f=await fixture({tasks:[{id:'t1',title:'Weekly review',date:'2026-12-19'}]});
+  const {w,d,dom}=f;
+  d.querySelector('#searchTrigger').click();
+  assert.equal(d.querySelector('#searchDialog').open,true);
+  const search=d.querySelector('#globalSearch');
+  search.value='Weekly review';search.dispatchEvent(new w.Event('input',{bubbles:true}));
+  d.querySelector('[data-search-type="tasks"]').click();
+  assert.equal(d.querySelector('#searchDialog').open,false);
+  assert.equal(d.querySelector('#editor').open,true);
+  assert.equal(d.querySelector('[name="title"]').value,'Weekly review');
+  d.querySelector('#cancel').click();
+  d.querySelector('[data-focus="toggle"]').click();await flush();
+  assert.ok(f.stored().focusTimer.startedAt);
+  d.querySelector('[data-focus="toggle"]').click();await flush();
+  assert.equal(f.stored().focusTimer.startedAt,undefined);
+  dom.window.close();
+});
 async function fixture(content={}){
   let stored=structuredClone(content),fail=false,version='2026-01-01T00:00:00.000Z';
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');

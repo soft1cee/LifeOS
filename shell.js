@@ -4,17 +4,26 @@ const navigation = [
   ['Account',[['Settings','Settings','⚙']]]
 ];
 const navItems=()=>navigation.flatMap(g=>g[1]);
+const navIcons={'Dashboard':'overview','To-do List':'tasks',Calendar:'calendar',Expenses:'finance',Habits:'habits',Notes:'notes',Goals:'goals',Reminders:'reminders',Statistics:'analytics',Settings:'settings'};
 let collapsed=localStorage.getItem('lifeos-collapsed')==='1', moreOpen=false;
 function renderNavigation(){
   const nav=$('#nav');
-  nav.innerHTML=navigation.map(([group,items])=>'<div class="nav-group"><div class="nav-label">'+t(group)+'</div>'+items.map(([id,label,icon])=>'<button class="nav-item '+(active===id?'active':'')+'" data-menu="'+id+'" title="'+t(label)+'" '+(active===id?'aria-current="page"':'')+'><span class="nav-icon">'+icon+'</span><span class="nav-text">'+t(label)+'</span></button>').join('')+'</div>').join('');
+  nav.innerHTML=navigation.map(([group,items])=>'<div class="nav-group"><div class="nav-label">'+t(group)+'</div>'+items.map(([id,label])=>'<button class="nav-item '+(active===id?'active':'')+'" data-menu="'+id+'" title="'+t(label)+'" '+(active===id?'aria-current="page"':'')+'><span class="nav-icon">'+icon(navIcons[id])+'</span><span class="nav-text">'+t(label)+'</span></button>').join('')+'</div>').join('');
+  $('.side-brand .logo').innerHTML=brandMark();
+  $('.auth-box .logo').innerHTML=brandMark();
+  $('.mobile-mark').innerHTML=brandMark();
+  $('#searchTrigger').innerHTML=icon('search')+'<span>'+t('Search or type a command')+'</span><kbd>⌘ K</kbd>';
+  $('#searchTrigger').setAttribute('aria-label',t('Search or type a command'));
+  $('#notifications').innerHTML=icon('reminders')+(data.reminders.some(x=>!x.done)?'<i class="notification-dot"></i>':'');
+  $('#notifications').title=t('Reminders');
+  $('#sideLogout').innerHTML=icon('logout')+'<span>'+t('Sign out')+'</span>';
   $('#workspace').classList.toggle('collapsed',collapsed);
   $('#collapse').textContent=collapsed?'»':'«';
   $('#collapse').setAttribute('aria-label',t(collapsed?'Expand':'Collapse'));
   const primary=['Dashboard','To-do List','Calendar','Expenses'];
-  $('#bottomNav').innerHTML=primary.map(id=>{const item=navItems().find(x=>x[0]===id);return '<button class="'+(active===id?'active':'')+'" data-menu="'+id+'"><span>'+item[2]+'</span><small>'+t(item[1])+'</small></button>'}).join('')+'<button data-action="more" class="'+(!primary.includes(active)?'active':'')+'"><span>•••</span><small>'+t('More')+'</small></button>';
-  $('#current').textContent=t(navItems().find(x=>x[0]===active)?.[1]||'Overview');
-  $('#quickAdd').textContent='＋ '+t('Quick add');
+  $('#bottomNav').innerHTML=primary.map(id=>{const item=navItems().find(x=>x[0]===id);return '<button class="'+(active===id?'active':'')+'" data-menu="'+id+'"><span>'+icon(navIcons[id])+'</span><small>'+t(item[1])+'</small></button>'}).join('')+'<button data-action="more" class="'+(!primary.includes(active)?'active':'')+'"><span>•••</span><small>'+t('More')+'</small></button>';
+  document.title='LifeOS · '+t(navItems().find(x=>x[0]===active)?.[1]||'Overview');
+  $('#quickAdd').innerHTML=icon('plus')+'<span>'+t('Quick add')+'</span>';
   $('#quickAdd').setAttribute('aria-label',t('Quick add'));
   $('#account').textContent=data.profile?.avatar||'◈';
   $('#account').title=t('Settings');
@@ -43,7 +52,7 @@ function openMore(){
 }
 function openQuick(){
   $('#sheetTitle').textContent=t('Quick add');
-  $('#sheetBody').innerHTML=[['tasks','Task'],['events','Event'],['expense','Expense'],['income','Income'],['notes','Note'],['reminders','Reminder']].map(([k,l])=>'<button class="sheet-item" data-quick="'+k+'">＋ '+t(l)+'</button>').join('');
+  $('#sheetBody').innerHTML=[['tasks','Task'],['events','Event'],['expense','Expense'],['income','Income'],['notes','Note'],['reminders','Reminder'],['goals','Goal']].map(([k,l])=>'<button class="sheet-item" data-quick="'+k+'">'+icon('plus')+' '+t(l)+'</button>').join('');
   $('#sheet').showModal();
 }
 document.addEventListener('click',e=>{
@@ -51,6 +60,9 @@ document.addEventListener('click',e=>{
   if(b.id==='collapse'){collapsed=!collapsed;localStorage.setItem('lifeos-collapsed',collapsed?'1':'0');render()}
   if(b.dataset.action==='more')openMore();
   if(b.id==='quickAdd')openQuick();
+  if(b.id==='sideLogout')signOut();
+  if(b.id==='notifications'){active='Reminders';render();$('#page').scrollTop=0}
+  if(b.dataset.menu)$('#page').scrollTop=0;
   if(b.dataset.close)$('#'+b.dataset.close).close();
   if(b.dataset.menu && $('#sheet').open)$('#sheet').close();
   if(b.dataset.quick){$('#sheet').close();let k=b.dataset.quick;openEditor(k==='expense'||k==='income'?'expenses':k,undefined,{type:k==='income'?'Income':k==='expense'?'Expense':undefined})}

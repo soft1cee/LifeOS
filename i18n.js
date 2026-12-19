@@ -37,6 +37,16 @@ const translations = {
   'Monday':'จันทร์','Tuesday':'อังคาร','Wednesday':'พุธ','Thursday':'พฤหัสบดี','Friday':'ศุกร์','Saturday':'เสาร์','Sunday':'อาทิตย์'
 };
 Object.assign(translations,{
+  'Search or type a command':'ค้นหาหรือพิมพ์คำสั่ง','Hello':'สวัสดี','Here’s your weekly overview':'ภาพรวมประจำสัปดาห์ของคุณ',
+  'Active projects':'โครงการที่กำลังทำ','Focus hours':'ชั่วโมงโฟกัส','Active days':'วันที่มีกิจกรรม',
+  'Productivity trends':'แนวโน้มการทำงาน','Completed tasks by due date':'งานที่เสร็จตามวันครบกำหนด',
+  'Completed this week':'เสร็จสัปดาห์นี้','Work–Life Balance':'สมดุลงานและชีวิต','Life':'ชีวิต',
+  'Based on calendar entries':'อ้างอิงจากรายการในปฏิทิน','Focus timer':'จับเวลาโฟกัส',
+  'Pause':'หยุดชั่วคราว','Start':'เริ่ม','Finish session':'จบช่วงโฟกัส',
+  'Daily insights':'ข้อมูลแนะนำวันนี้','You have tasks due. Review your priorities.':'มีงานถึงกำหนด ลองทบทวนลำดับความสำคัญ',
+  'Your task list is clear for today.':'ไม่มีงานค้างถึงกำหนดวันนี้','Show insight':'แสดงคำแนะนำ',
+  'Ignore':'ข้าม','Review tasks':'ทบทวนงาน','Open tasks':'เปิดรายการงาน','What’s coming up next':'รายการที่กำลังจะมาถึง',
+  'Workspace details':'รายละเอียดพื้นที่ทำงาน',
   'Sign in':'เข้าสู่ระบบ','Create account':'สมัครสมาชิก','Your private personal workspace':'พื้นที่จัดการชีวิตส่วนตัวของคุณ',
   'Password':'รหัสผ่าน','Have an account? Sign in':'มีบัญชีแล้ว? เข้าสู่ระบบ','New here? Create account':'ยังไม่มีบัญชี? สมัครสมาชิก',
   'Username and password rules':'ชื่อผู้ใช้ 3–32 ตัวอักษร เริ่มด้วย a–z ใช้ a–z, 0–9 และ _ รหัสผ่านอย่างน้อย 6 ตัวอักษร',
